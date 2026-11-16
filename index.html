@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Bench Buddy</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#6f263d">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+:root{--bg:#eef0f3;--card:#ffffff;--text:#141a22;--mute:#59646f;--line:#d1d7de;--pri:#6f263d;--priT:#ffffff;--ice:#dbe8f3;--next:#f3e2e8;--dbl:#236192;--bad:#b3261e;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0a0c0f;--card:#151a20;--text:#eef1f4;--mute:#a2aaad;--line:#2a323b;--pri:#9b3556;--priT:#ffffff;--ice:#12304a;--next:#3a1a27;--dbl:#2f78b3;--bad:#ff8a80;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0a0c0f;--card:#151a20;--text:#eef1f4;--mute:#a2aaad;--line:#2a323b;--pri:#9b3556;--priT:#ffffff;--ice:#12304a;--next:#3a1a27;--dbl:#2f78b3;--bad:#ff8a80;color-scheme:dark}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.4 system-ui,-apple-system,Roboto,sans-serif}
+body{border-top:6px solid var(--pri)}
+main{max-width:560px;margin:0 auto;padding:12px 12px 110px}
+h1{font-size:20px;margin:0}
+.hd{display:flex;align-items:center;justify-content:space-between;margin:6px 0 12px;padding-bottom:6px;border-bottom:3px solid var(--dbl)}
+.dot{display:inline-block;width:14px;height:14px;border-radius:50%;margin-right:4px;vertical-align:-2px;border:1px solid var(--line)}
+h2{font-size:13px;letter-spacing:.06em;text-transform:uppercase;color:var(--mute);margin:0 0 8px}
+.tabs{display:flex;gap:6px;margin-bottom:12px}
+.tabs button{flex:1;padding:10px;border:1px solid var(--line);background:var(--card);color:var(--text);border-radius:10px;font-size:15px;font-weight:600}
+.tabs button.on{background:var(--pri);color:var(--priT);border-color:var(--pri)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px;margin-bottom:12px}
+.card.ice{background:var(--ice)}.card.next{background:var(--next)}
+.row{display:flex;align-items:center;gap:8px;padding:10px 4px;border-bottom:1px solid var(--line)}
+.row:last-child{border-bottom:0}
+.row .n{flex:1;font-size:17px;font-weight:600}
+.row .s{color:var(--mute);font-size:13px}
+.num{display:inline-block;min-width:28px;text-align:center;color:var(--mute);font-weight:700}
+.badge{font-size:12px;font-weight:700;padding:2px 8px;border-radius:99px;background:var(--dbl);color:var(--dblT,#fff)}
+.badge.g{background:var(--pri);color:var(--priT)}
+button,input,select,textarea{font:inherit;color:var(--text)}
+input,select,textarea{width:100%;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--card)}
+.btn{padding:11px 14px;border-radius:10px;border:1px solid var(--line);background:var(--card);font-weight:600}
+.btn.p{background:var(--pri);color:var(--priT);border-color:var(--pri)}
+.btn.d{color:var(--bad)}
+.btn.sm{padding:6px 10px;font-size:14px}
+.bar{position:fixed;left:0;right:0;bottom:0;padding:10px 12px calc(10px + env(safe-area-inset-bottom,0px));background:var(--bg);border-top:1px solid var(--line)}
+.bar>div{max-width:560px;margin:0 auto;display:flex;gap:8px}
+.bar .btn.p{flex:1;font-size:19px;padding:15px}
+.sheet{position:fixed;inset:0;background:rgba(0,0,0,.5);display:flex;align-items:flex-end;z-index:9}
+.sheet>div{background:var(--card);width:100%;max-width:560px;margin:0 auto;border-radius:18px 18px 0 0;padding:14px 14px calc(14px + env(safe-area-inset-bottom,0px));max-height:80%;overflow:auto}
+.sheet .btn{display:block;width:100%;margin-top:8px;text-align:left}
+.mute{color:var(--mute);font-size:14px}
+.flex{display:flex;gap:8px;align-items:center}
+.tap{cursor:pointer}
+.chk{width:24px;height:24px}
+.hurt .n{text-decoration:line-through;color:var(--mute)}
+small{display:block;color:var(--mute);font-weight:400;font-size:13px}
+.flt{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:8px}.flt label{font-size:12px;color:var(--mute)}.flt select{padding:8px 6px;font-size:14px;margin-top:2px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}.sheet input{margin-top:8px}
+</style>
+</head>
+<body>
+<main id="app"></main>
+<script>
+const KEY='hockeyLines.v1';
+let S={roster:[],game:null,view:'roster',rf:{sport:'',team:'',sort:'name'},sf:{sport:'',team:'',sort:'name'},setup:null,theme:'Colorado Avalanche'},sheet=null;
+try{const r=localStorage.getItem(KEY);if(r)S=Object.assign(S,JSON.parse(r))}catch(e){}
+try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const P=id=>S.roster.find(p=>p.id===id);
+const uid=()=>Math.random().toString(36).slice(2,9);
+const $=id=>document.getElementById(id);
+
+/*THEME*/
+const TEAMS=[["Anaheim Ducks","#F47A38","#111111"],["Boston Bruins","#111111","#FFB81C"],["Buffalo Sabres","#002654","#FCB514"],["Calgary Flames","#C8102E","#F1BE48"],["Carolina Hurricanes","#CC0000","#111111"],["Chicago Blackhawks","#CF0A2C","#111111"],["Colorado Avalanche","#6F263D","#236192"],["Columbus Blue Jackets","#002654","#CE1126"],["Dallas Stars","#006847","#8F8F8C"],["Detroit Red Wings","#CE1126","#444444"],["Edmonton Oilers","#041E42","#FF4C00"],["Florida Panthers","#C8102E","#041E42"],["Los Angeles Kings","#111111","#A2AAAD"],["Minnesota Wild","#154734","#A6192E"],["Montréal Canadiens","#AF1E2D","#192168"],["Nashville Predators","#041E42","#FFB81C"],["New Jersey Devils","#CE1126","#111111"],["New York Islanders","#00539B","#F47D30"],["New York Rangers","#0038A8","#CE1126"],["Ottawa Senators","#C52032","#111111"],["Philadelphia Flyers","#F74902","#111111"],["Pittsburgh Penguins","#111111","#FCB514"],["San Jose Sharks","#006D75","#EA7200"],["Seattle Kraken","#355464","#99D9D9"],["St. Louis Blues","#002F87","#FCB514"],["Tampa Bay Lightning","#002868","#4F7DC9"],["Toronto Maple Leafs","#00205B","#4A6FA5"],["Utah Mammoth","#6CACE4","#111111"],["Vancouver Canucks","#00205B","#00843D"],["Vegas Golden Knights","#B4975A","#333F42"],["Washington Capitals","#C8102E","#041E42"],["Winnipeg Jets","#041E42","#004C97"]];
+const hexc=c=>[1,3,5].map(i=>parseInt(c.slice(i,i+2),16));
+const toHex=a=>'#'+a.map(v=>Math.round(Math.max(0,Math.min(255,v))).toString(16).padStart(2,'0')).join('');
+const mixc=(a,b,w)=>{const x=hexc(a),y=hexc(b);return toHex(x.map((v,i)=>v*(1-w)+y[i]*w))};
+const lum=c=>{const[r,g,b]=hexc(c).map(v=>{v/=255;return v<=.03928?v/12.92:Math.pow((v+.055)/1.055,2.4)});return .2126*r+.7152*g+.0722*b};
+const cr=(a,b)=>{const x=lum(a),y=lum(b);return(Math.max(x,y)+.05)/(Math.min(x,y)+.05)};
+const onC=c=>cr(c,'#ffffff')>=cr(c,'#111111')?'#ffffff':'#111111';
+const lift=(c,bg,min)=>{let i=0;while(cr(c,bg)<min&&i++<20)c=mixc(c,'#ffffff',.12);return c};
+function themeVars(t,dark){
+  const card=dark?'#151a20':'#ffffff';let pri=t[1],acc=t[2];
+  if(dark){pri=lift(pri,card,3);acc=lift(acc,card,3)}
+  return{'--pri':pri,'--priT':onC(pri),'--dbl':acc,'--dblT':onC(acc),'--ice':dark?mixc(card,acc,.28):mixc('#ffffff',acc,.14),'--next':dark?mixc(card,pri,.28):mixc('#ffffff',pri,.12)};
+}
+function applyTheme(){
+  const t=TEAMS.find(x=>x[0]===S.theme)||TEAMS[6];
+  const v=themeVars(t,matchMedia('(prefers-color-scheme: dark)').matches);
+  for(const k in v)document.documentElement.style.setProperty(k,v[k]);
+  const m=document.querySelector('meta[name=theme-color]');if(m)m.content=v['--pri'];
+}
+/*ENDTHEME*/
+
+
+/* ---------- roster helpers ---------- */
+const uniq=(f,sp)=>[...new Set(S.roster.filter(p=>!sp||(sp==='_none'?!p.sport:p.sport===sp)).map(p=>(p[f]||'').trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b));
+const canon=(f,v)=>{v=(v||'').trim();return uniq(f).find(x=>x.toLowerCase()===v.toLowerCase())||v};
+const sub=p=>[p.sport,p.team].filter(Boolean).join(' · ');
+function shown(f){
+  const l=S.roster.filter(p=>(!f.sport||(f.sport==='_none'?!p.sport:p.sport===f.sport))&&(!f.team||(f.team==='_none'?!p.team:p.team===f.team)));
+  const k=f.sort,key=p=>k==='num'?(p.num===''||p.num==null?1e9:parseInt(p.num,10)||0):(p[k]||'\uffff').toLowerCase();
+  return l.sort((a,b)=>{const x=key(a),y=key(b);return x<y?-1:x>y?1:a.name.localeCompare(b.name)});
+}
+function ctl(k){
+  const f=S[k],opt=(arr,v,none)=>`<option value="">All</option>${arr.map(x=>`<option value="${esc(x)}" ${v===x?'selected':''}>${esc(x)}</option>`).join('')}<option value="_none" ${v==='_none'?'selected':''}>${none}</option>`;
+  const so=[['name','Name'],['num','Number'],['sport','Sport'],['team','Team']];
+  return `<div class="flt"><label>Sport<select data-flt="${k}.sport">${opt(uniq('sport'),f.sport,'No sport')}</select></label>
+  <label>Team<select data-flt="${k}.team">${opt(uniq('team',f.sport),f.team,'No team')}</select></label>
+  <label>Sort by<select data-flt="${k}.sort">${so.map(([v,t])=>`<option value="${v}" ${f.sort===v?'selected':''}>${t}</option>`).join('')}</select></label></div>`;
+}
+const dl=()=>`<datalist id="dlS">${uniq('sport').map(x=>`<option value="${esc(x)}">`).join('')}</datalist><datalist id="dlT">${uniq('team').map(x=>`<option value="${esc(x)}">`).join('')}</datalist>`;
+
+/* ---------- rotation logic ---------- */
+function pool(g){return S.roster.filter(p=>g.present[p.id]&&p.id!==g.goalie&&!g.out[p.id]).map(p=>p.id)}
+function slots(g){return Math.max(1,g.onIceTotal-1)}
+function pick(g,n,exclude=[]){
+  const idx=id=>S.roster.findIndex(p=>p.id===id);
+  return pool(g).filter(id=>!exclude.includes(id))
+    .sort((a,b)=>(g.counts[a]||0)-(g.counts[b]||0)||(g.last[a]??-1)-(g.last[b]??-1)||idx(a)-idx(b)).slice(0,n);
+}
+function credit(g,ids){ids.forEach(id=>{g.counts[id]=(g.counts[id]||0)+1;g.last[id]=g.shift})}
+function nextLine(g){const n=slots(g);return pool(g).length<=n?pool(g):pick(g,n)}
+function fixCurrent(g){
+  const ok=pool(g);g.current=g.current.filter(id=>ok.includes(id));
+  const need=slots(g)-g.current.length;
+  if(need>0){const add=pick(g,need,g.current);credit(g,add);g.current=g.current.concat(add)}
+}
+function snap(g){g.history.push(JSON.stringify({current:g.current,counts:g.counts,last:g.last,shift:g.shift,out:g.out,goalie:g.goalie}));if(g.history.length>40)g.history.shift()}
+function startGame(present,goalie,total){
+  const g={present,goalie,onIceTotal:total,current:[],counts:{},last:{},shift:1,out:{},history:[]};
+  g.current=pick(g,slots(g));credit(g,g.current);S.game=g;S.view='game';
+}
+function advance(){const g=S.game;snap(g);g.shift++;g.current=nextLine(g);credit(g,g.current)}
+function undo(){const g=S.game;const h=g.history.pop();if(!h)return;Object.assign(g,JSON.parse(h))}
+
+/* ---------- setup state ---------- */
+function selected(){return S.roster.filter(p=>S.setup.present[p.id]).map(p=>p.id)}
+function setupInit(){
+  if(!S.setup){const multi=uniq('sport').length>1||uniq('team').length>1;
+    S.setup={present:multi?{}:Object.fromEntries(S.roster.map(p=>[p.id,true])),goalie:'',total:5}}
+  Object.keys(S.setup.present).forEach(id=>{if(!P(id)||!S.setup.present[id])delete S.setup.present[id]});
+  if(!selected().includes(S.setup.goalie))S.setup.goalie='';
+}
+function sumText(){
+  const sel=selected(),st=S.setup;
+  if(!sel.length)return 'Check the players who are here today.';
+  if(!st.goalie)return 'Pick a goalie to see the rotation.';
+  const sk=sel.length-1,on=st.total-1;
+  let t=sk<=on?`${sk} players plus the goalie: everyone plays the whole time.`:`${sk} players plus the goalie, ${on} playing at a time: ${sk-on} sit each shift.`;
+  const sp=[...new Set(sel.map(i=>P(i).sport).filter(Boolean))],tm=[...new Set(sel.map(i=>P(i).team).filter(Boolean))];
+  if(sp.length>1)t+=` ⚠ Players are from different sports (${sp.join(', ')}).`;
+  else if(tm.length>1)t+=` Mixing teams: ${tm.join(', ')}.`;
+  return t;
+}
+function updSetup(){
+  const sel=selected(),st=S.setup;
+  if(!sel.includes(st.goalie))st.goalie='';
+  const gs=$('goalie');if(gs)gs.innerHTML=`<option value="">Choose goalie…</option>`+sel.map(i=>`<option value="${i}" ${i===st.goalie?'selected':''}>${esc(P(i).name)}</option>`).join('');
+  if($('selct'))$('selct').textContent=sel.length;
+  if($('sumry'))$('sumry').textContent=sumText();
+  save();
+}
+
+/* ---------- rendering ---------- */
+function nm(id){const p=P(id);return p?esc(p.name):'?'}
+function numOf(id){const p=P(id);return p&&p.num?'#'+esc(p.num):''}
+function render(){
+  save();
+  const tabs=`<div class="tabs">${['roster','setup','game'].map(v=>`<button class="${S.view===v?'on':''}" data-act="view" data-v="${v}">${{roster:'Roster',setup:'Game Setup',game:'Live Game'}[v]}</button>`).join('')}</div>`;
+  $('app').innerHTML=`<div class="hd"><h1>👥 Bench Buddy</h1><button class="btn sm" data-act="theme">🎨 Colors</button></div>${tabs}${S.view==='roster'?vRoster():S.view==='setup'?vSetup():vGame()}`+(S.view==='game'&&S.game?`<div class="bar"><div><button class="btn" data-act="undo">↩ Undo</button><button class="btn p" data-act="advance">Change Shift ▶</button></div></div>`:'')+(sheet?vSheet():'');
+}
+function vRoster(){
+  const l=shown(S.rf);
+  const rows=l.map(p=>`<div class="row tap" data-act="edit" data-id="${p.id}"><span class="num">${p.num?esc(p.num):'–'}</span><span class="n">${esc(p.name)}${sub(p)?`<small>${esc(sub(p))}</small>`:''}</span><span class="s">Edit</span></div>`).join('')||`<p class="mute">${S.roster.length?'No players match these filters.':'No players yet. Add some below.'}</p>`;
+  return `<div class="card"><h2>Roster (${l.length}${l.length!==S.roster.length?' of '+S.roster.length:''})</h2>${S.roster.length?ctl('rf'):''}${rows}</div>
+  <div class="card"><h2>Add players</h2>
+  <p class="mute" style="margin-top:0">Only a name is needed. One per line. Start a line with a number to set a jersey number, like “17 Sam”. Sport and team are optional and apply to everyone you add now. Tap any player above to edit.</p>
+  <textarea id="names" rows="4" placeholder="17 Sam&#10;Alex&#10;Jordan"></textarea>
+  <div class="two"><input id="asport" list="dlS" placeholder="Sport (optional)"><input id="ateam" list="dlT" placeholder="Team (optional)"></div>
+  <div style="margin-top:8px"><button class="btn p" data-act="add">Add to roster</button></div>${dl()}</div>
+  <div class="card"><h2>Backup</h2>
+  <p class="mute" style="margin-top:0">Your roster saves on this phone automatically. A backup protects you if app data gets cleared or you switch phones.</p>
+  <textarea id="bk" rows="3" placeholder="Backup text appears here. To restore, paste it here."></textarea>
+  <div class="flex" style="margin-top:8px"><button class="btn" data-act="bkmake">Make backup</button><button class="btn" data-act="bkrestore">Restore</button><button class="btn" data-act="bkfile">Download</button></div></div>`;
+}
+function vSetup(){
+  if(!S.roster.length)return `<div class="card"><p>Add players on the Roster tab first.</p></div>`;
+  setupInit();const st=S.setup,l=shown(S.sf),sel=selected();
+  const rows=l.map(p=>`<label class="row tap"><input type="checkbox" class="chk" data-pres="${p.id}" ${st.present[p.id]?'checked':''}><span class="num">${p.num?esc(p.num):'–'}</span><span class="n">${esc(p.name)}${sub(p)?`<small>${esc(sub(p))}</small>`:''}</span></label>`).join('')||'<p class="mute">No players match these filters.</p>';
+  return `<div class="card"><h2>Who’s playing today? (<span id="selct">${sel.length}</span> selected)</h2>
+  <p class="mute" style="margin-top:0">Filter by sport or team, tick players, then change the filter and tick more to mix teams.</p>
+  ${ctl('sf')}<div class="flex" style="margin-bottom:6px"><button class="btn sm" data-act="selall">Select all shown</button><button class="btn sm" data-act="clrall">Clear shown</button></div>${rows}</div>
+  <div class="card"><h2>Goalie (never rotates)</h2><select id="goalie"><option value="">Choose goalie…</option>${sel.map(i=>`<option value="${i}" ${i===st.goalie?'selected':''}>${nm(i)}</option>`).join('')}</select></div>
+  <div class="card"><h2>Players playing at once (including goalie)</h2>
+  <div class="flex"><button class="btn" data-act="tot" data-d="-1">−</button><b id="tot" style="font-size:24px;min-width:32px;text-align:center">${st.total}</b><button class="btn" data-act="tot" data-d="1">+</button></div>
+  <p class="mute" id="sumry">${sumText()}</p></div>
+  <button class="btn p" style="width:100%;font-size:18px;padding:14px" data-act="start">Start game</button>
+  ${S.game?'<p class="mute">Starting a new game replaces the current one.</p>':''}`;
+}
+function vGame(){
+  const g=S.game;
+  if(!g)return `<div class="card"><p>No game running. Set one up on the Game Setup tab.</p></div>`;
+  const cur=g.current,nxt=nextLine(g),pl=pool(g),n=slots(g);
+  const bench=pl.filter(id=>!cur.includes(id));
+  const hurt=S.roster.filter(p=>g.present[p.id]&&g.out[p.id]);
+  const everyone=pl.length<=n;
+  const nmx=id=>{const p=P(id);return p?`${esc(p.name)}${sub(p)?`<small>${esc(sub(p))}</small>`:''}`:'?'};
+  const ln=(id,extra='',act='ice')=>`<div class="row tap" data-act="${act}" data-id="${id}"><span class="num">${numOf(id)||'–'}</span><span class="n">${nmx(id)}</span>${extra}<span class="s">${g.counts[id]||0} shifts</span></div>`;
+  const gRow=`<div class="row tap" data-act="goalie"><span class="num">${numOf(g.goalie)||'–'}</span><span class="n">${nmx(g.goalie)}</span><span class="badge g">GOALIE</span></div>`;
+  const dbl=nxt.filter(id=>cur.includes(id));
+  const nextHtml=everyone?'<p class="mute" style="margin:0">Not enough players to rotate. Everyone stays in.</p>':nxt.map(id=>ln(id,cur.includes(id)?'<span class="badge">2× DOUBLE SHIFT</span>':'','bench')).join('');
+  return `<div class="card ice"><h2>Playing now · Shift ${g.shift}</h2>${gRow}${cur.map(id=>ln(id,!everyone&&dbl.includes(id)?'<span class="badge">STAY IN · 2×</span>':'')).join('')}<p class="mute" style="margin:6px 0 0">Tap a player to sub or mark hurt.${dbl.length&&!everyone?' Players tagged STAY IN play the next shift too.':''}</p></div>
+  ${everyone?'':`<div class="card next"><h2>Going in next</h2>${nextHtml}${dbl.length?`<p class="mute" style="margin:6px 0 0">Double shifting: ${dbl.map(nm).join(', ')} (staying in from this shift).</p>`:''}</div>`}
+  <div class="card"><h2>Sitting now (${bench.length})</h2>${bench.map(id=>ln(id,nxt.includes(id)&&!everyone?'<span class="badge g">NEXT</span>':'','bench')).join('')||'<p class="mute" style="margin:0">Nobody is sitting.</p>'}</div>
+  ${hurt.length?`<div class="card"><h2>Hurt / out</h2>${hurt.map(p=>`<div class="row hurt"><span class="n">${esc(p.name)}</span><button class="btn sm" data-act="back" data-id="${p.id}">Back in</button></div>`).join('')}</div>`:''}
+  <button class="btn d" data-act="end">End game</button>`;
+}
+function vSheet(){
+  const g=S.game,{type,id}=sheet;
+  const close=`<button class="btn" data-act="close">Cancel</button>`;
+  const wrap=b=>`<div class="sheet" data-act="closebg"><div>${b}</div></div>`;
+  if(type==='theme')return wrap(`<h2>Team colors</h2>${TEAMS.map((t,i)=>`<button class="btn" data-act="settheme" data-i="${i}"><span class="dot" style="background:${t[1]}"></span><span class="dot" style="background:${t[2]}"></span> ${esc(t[0])}${t[0]===(S.theme||'Colorado Avalanche')?' ✓':''}</button>`).join('')}${close}`);
+  if(type==='edit'){const p=P(id);if(!p)return '';
+    return wrap(`<h2>Edit player</h2><input id="en" value="${esc(p.name)}" placeholder="Name"><input id="enum" value="${esc(p.num||'')}" placeholder="Number (optional)" inputmode="numeric"><input id="es" list="dlS" value="${esc(p.sport||'')}" placeholder="Sport (optional)"><input id="et" list="dlT" value="${esc(p.team||'')}" placeholder="Team (optional)">${dl()}
+    <button class="btn p" data-act="saveedit" data-id="${id}">Save</button><button class="btn d" data-act="del" data-id="${id}">Remove from roster</button>${close}`)}
+  if(type==='ice'){
+    const bench=pool(g).filter(i=>!g.current.includes(i));
+    return wrap(`<h2>Sub out ${nm(id)}</h2>${bench.map(b=>`<button class="btn" data-act="swap" data-out="${id}" data-in="${b}">${nm(b)} in <span class="mute">(${g.counts[b]||0} shifts)</span></button>`).join('')||'<p class="mute">Nobody on the bench.</p>'}
+    <button class="btn d" data-act="hurt" data-id="${id}">${nm(id)} is hurt (auto-replace)</button>${close}`);
+  }
+  if(type==='bench')return wrap(`<h2>${nm(id)}</h2>${g.current.length?`<p class="mute">Put in now in place of:</p>`+g.current.map(c=>`<button class="btn" data-act="swap" data-out="${c}" data-in="${id}">${nm(c)}</button>`).join(''):''}
+    <button class="btn d" data-act="hurt" data-id="${id}">${nm(id)} is hurt</button>${close}`);
+  if(type==='goalie'){
+    const c=S.roster.filter(p=>g.present[p.id]&&p.id!==g.goalie);
+    return wrap(`<h2>Change goalie</h2>${c.map(p=>`<button class="btn" data-act="newgoalie" data-id="${p.id}">${esc(p.name)} → goalie</button>`).join('')}
+    <button class="btn d" data-act="hurtgoalie">${nm(g.goalie)} is hurt (pick replacement)</button>${close}`);
+  }
+  return '';
+}
+
+/* ---------- events ---------- */
+document.addEventListener('change',e=>{
+  const t=e.target;
+  if(t.matches('[data-flt]')){const[k,f]=t.dataset.flt.split('.');S[k][f]=t.value;if(f==='sport')S[k].team='';render();return}
+  if(t.matches('[data-pres]')){S.setup.present[t.dataset.pres]=t.checked;updSetup();return}
+  if(t.id==='goalie'){S.setup.goalie=t.value;updSetup()}
+});
+document.addEventListener('click',e=>{
+  const t=e.target.closest('[data-act]');if(!t)return;
+  const a=t.dataset.act,g=S.game,d=t.dataset;
+  if(a==='closebg'){if(e.target===t){sheet=null;render()}return}
+  if(a==='view'){S.view=d.v;sheet=null;render();return}
+  if(a==='add'){
+    const sp=canon('sport',$('asport').value),tm=canon('team',$('ateam').value);
+    $('names').value.split(/\n+/).map(s=>s.trim()).filter(Boolean).forEach(s=>{const m=s.match(/^#?(\d{1,3})\s+(.+)$/);S.roster.push({id:uid(),name:m?m[2]:s,num:m?m[1]:'',sport:sp,team:tm})});
+    render();return}
+  if(a==='theme'){sheet={type:'theme'};render();return}
+  if(a==='settheme'){S.theme=TEAMS[+d.i][0];applyTheme();sheet=null;render();return}
+  if(a==='edit'){sheet={type:'edit',id:d.id};render();return}
+  if(a==='saveedit'){const p=P(d.id);const n=$('en').value.trim();if(n)p.name=n;p.num=$('enum').value.trim();p.sport=canon('sport',$('es').value);p.team=canon('team',$('et').value);sheet=null;render();return}
+  if(a==='del'){if(confirm('Remove this player from the roster?')){S.roster=S.roster.filter(p=>p.id!==d.id);if(S.setup)delete S.setup.present[d.id];if(g){delete g.present[d.id];if(g.goalie===d.id||g.current.includes(d.id))S.game=null}sheet=null}render();return}
+  if(a==='selall'||a==='clrall'){shown(S.sf).forEach(p=>{if(a==='selall')S.setup.present[p.id]=true;else delete S.setup.present[p.id]});render();return}
+  if(a==='tot'){S.setup.total=Math.min(8,Math.max(2,S.setup.total+ +d.d));$('tot').textContent=S.setup.total;updSetup();return}
+  if(a==='start'){
+    const sel=selected();
+    if(!S.setup.goalie||!sel.includes(S.setup.goalie)){alert('Pick a goalie from the players you selected.');return}
+    const present={};sel.forEach(i=>present[i]=true);
+    startGame(present,S.setup.goalie,S.setup.total);render();return}
+  if(a==='advance'){advance();render();return}
+  if(a==='undo'){undo();render();return}
+  if(a==='end'){if(confirm('End this game?')){S.game=null;S.view='setup'}render();return}
+  if(a==='ice'||a==='bench'){sheet={type:a,id:d.id};render();return}
+  if(a==='goalie'){sheet={type:'goalie'};render();return}
+  if(a==='close'){sheet=null;render();return}
+  if(a==='swap'){snap(g);g.current=g.current.map(i=>i===d.out?d.in:i);credit(g,[d.in]);sheet=null;render();return}
+  if(a==='hurt'){snap(g);g.out[d.id]=true;fixCurrent(g);sheet=null;render();return}
+  if(a==='back'){snap(g);delete g.out[d.id];render();return}
+  if(a==='newgoalie'){snap(g);g.goalie=d.id;g.current=g.current.filter(i=>i!==d.id);fixCurrent(g);sheet=null;render();return}
+  if(a==='hurtgoalie'){snap(g);g.out[g.goalie]=true;sheet={type:'goalie'};render();return}
+  if(a==='bkmake'){const ta=$('bk');ta.value=JSON.stringify({app:'hockey-lines',roster:S.roster});ta.select();try{navigator.clipboard.writeText(ta.value)}catch(x){}return}
+  if(a==='bkrestore'){
+    try{const o=JSON.parse($('bk').value);const r=(o.roster||o).filter(p=>p&&p.name).map(p=>({id:p.id||uid(),name:String(p.name),num:p.num||'',sport:p.sport||'',team:p.team||''}));
+      if(!r.length)throw 0;if(confirm(`Replace the current roster with ${r.length} players from the backup?`)){S.roster=r;S.setup=null;S.game=null;render()}}
+    catch(x){alert('That doesn’t look like a valid backup. Paste the full backup text and try again.')}return}
+  if(a==='bkfile'){try{const b=new Blob([JSON.stringify({app:'hockey-lines',roster:S.roster})],{type:'application/json'});const u=URL.createObjectURL(b),l=document.createElement('a');l.href=u;l.download='roster-backup.json';l.click()}catch(x){alert('Download isn’t available here. Use Make backup and copy the text instead.')}return}
+});
+applyTheme();try{matchMedia('(prefers-color-scheme: dark)').addEventListener('change',applyTheme)}catch(e){}
+render();
+if('serviceWorker' in navigator&&location.protocol.startsWith('http')){navigator.serviceWorker.register('sw.js').catch(()=>{})}
+</script>
+</body>
+</html>
