@@ -94,7 +94,7 @@ function applyTheme(){
 /* ---------- roster helpers ---------- */
 const uniq=(f,sp)=>[...new Set(S.roster.filter(p=>!sp||(sp==='_none'?!p.sport:p.sport===sp)).map(p=>(p[f]||'').trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b));
 const canon=(f,v)=>{v=(v||'').trim();return uniq(f).find(x=>x.toLowerCase()===v.toLowerCase())||v};
-const sub=p=>[p.sport,p.team].filter(Boolean).join(' · ');
+const sub=p=>[p.sport,p.team,p.noDbl?'no double shifts':''].filter(Boolean).join(' · ');
 function shown(f){
   const l=S.roster.filter(p=>(!f.sport||(f.sport==='_none'?!p.sport:p.sport===f.sport))&&(!f.team||(f.team==='_none'?!p.team:p.team===f.team)));
   const k=f.sort,key=p=>k==='num'?(p.num===''||p.num==null?1e9:parseInt(p.num,10)||0):(p[k]||'\uffff').toLowerCase();
@@ -115,10 +115,16 @@ function slots(g){return Math.max(1,g.onIceTotal-1)}
 function pick(g,n,exclude=[]){
   const idx=id=>S.roster.findIndex(p=>p.id===id);
   return pool(g).filter(id=>!exclude.includes(id))
-    .sort((a,b)=>(g.counts[a]||0)-(g.counts[b]||0)||(g.last[a]??-1)-(g.last[b]??-1)||idx(a)-idx(b)).slice(0,n);
+    .sort((a,b)=>(g.counts[a]||0)-(g.counts[b]||0)||(g.last[a]??-1e9)-(g.last[b]??-1e9)||idx(a)-idx(b)).slice(0,n);
 }
 function credit(g,ids){ids.forEach(id=>{g.counts[id]=(g.counts[id]||0)+1;g.last[id]=g.shift})}
-function nextLine(g){const n=slots(g);return pool(g).length<=n?pool(g):pick(g,n)}
+function nextLine(g){
+  const n=slots(g),pl=pool(g);
+  if(pl.length<=n)return pl;
+  const ex=g.current.filter(id=>pl.includes(id)&&P(id)&&P(id).noDbl);
+  const a=pick(g,n,ex);
+  return a.length<n?a.concat(pick(g,n-a.length,a)):a;
+}
 function fixCurrent(g){
   const ok=pool(g);g.current=g.current.filter(id=>ok.includes(id));
   const need=slots(g)-g.current.length;
@@ -128,6 +134,11 @@ function snap(g){g.history.push(JSON.stringify({current:g.current,counts:g.count
 function startGame(present,goalie,total){
   const g={present,goalie,onIceTotal:total,current:[],counts:{},last:{},shift:1,out:{},history:[]};
   g.current=pick(g,slots(g));credit(g,g.current);S.game=g;S.view='game';
+}
+function resetGame(keep){
+  const g=S.game;g.history=[];snap(g);
+  if(keep){const m=Math.max(0,...Object.values(g.last));Object.keys(g.last).forEach(k=>g.last[k]-=m+1)}else{g.counts={};g.last={}}
+  g.shift=1;g.current=[];sheet={type:'setline',sel:pick(g,slots(g))};
 }
 function advance(){const g=S.game;snap(g);g.shift++;g.current=nextLine(g);credit(g,g.current)}
 function undo(){const g=S.game;const h=g.history.pop();if(!h)return;Object.assign(g,JSON.parse(h))}
@@ -206,28 +217,41 @@ function vGame(){
   const nmx=id=>{const p=P(id);return p?`${esc(p.name)}${sub(p)?`<small>${esc(sub(p))}</small>`:''}`:'?'};
   const ln=(id,extra='',act='ice')=>`<div class="row tap" data-act="${act}" data-id="${id}"><span class="num">${numOf(id)||'–'}</span><span class="n">${nmx(id)}</span>${extra}<span class="s">${g.counts[id]||0} shifts</span></div>`;
   const gRow=`<div class="row tap" data-act="goalie"><span class="num">${numOf(g.goalie)||'–'}</span><span class="n">${nmx(g.goalie)}</span><span class="badge g">GOALIE</span></div>`;
-  const dbl=nxt.filter(id=>cur.includes(id));
+  const dbl=nxt.filter(id=>cur.includes(id));const forced=dbl.filter(id=>P(id)&&P(id).noDbl);
   const nextHtml=everyone?'<p class="mute" style="margin:0">Not enough players to rotate. Everyone stays in.</p>':nxt.map(id=>ln(id,cur.includes(id)?'<span class="badge">2× DOUBLE SHIFT</span>':'','bench')).join('');
-  return `<div class="card ice"><h2>Playing now · Shift ${g.shift}</h2>${gRow}${cur.map(id=>ln(id,!everyone&&dbl.includes(id)?'<span class="badge">STAY IN · 2×</span>':'')).join('')}<p class="mute" style="margin:6px 0 0">Tap a player to sub or mark hurt.${dbl.length&&!everyone?' Players tagged STAY IN play the next shift too.':''}</p></div>
-  ${everyone?'':`<div class="card next"><h2>Going in next</h2>${nextHtml}${dbl.length?`<p class="mute" style="margin:6px 0 0">Double shifting: ${dbl.map(nm).join(', ')} (staying in from this shift).</p>`:''}</div>`}
+  return `<div class="card ice"><div class="flex" style="justify-content:space-between;margin-bottom:6px"><h2 style="margin:0">Playing now · Shift ${g.shift}</h2><button class="btn sm" data-act="setline">Set lineup</button></div>${gRow}${cur.map(id=>ln(id,!everyone&&dbl.includes(id)?'<span class="badge">STAY IN · 2×</span>':'')).join('')}${cur.length?'':'<p class="mute">Nobody is set yet. Tap Set lineup, or Change Shift to use the suggested players.</p>'}<p class="mute" style="margin:6px 0 0">Tap a player to sub or mark hurt.${dbl.length&&!everyone?' Players tagged STAY IN play the next shift too.':''}</p></div>
+  ${everyone?'':`<div class="card next"><h2>Going in next</h2>${nextHtml}${dbl.length?`<p class="mute" style="margin:6px 0 0">Double shifting: ${dbl.map(nm).join(', ')} (staying in from this shift).</p>`:''}${forced.length?`<p class="mute" style="margin:6px 0 0">⚠ ${forced.map(nm).join(', ')} can’t sit this time (not enough other players), so they double shift.</p>`:''}</div>`}
   <div class="card"><h2>Sitting now (${bench.length})</h2>${bench.map(id=>ln(id,nxt.includes(id)&&!everyone?'<span class="badge g">NEXT</span>':'','bench')).join('')||'<p class="mute" style="margin:0">Nobody is sitting.</p>'}</div>
   ${hurt.length?`<div class="card"><h2>Hurt / out</h2>${hurt.map(p=>`<div class="row hurt"><span class="n">${esc(p.name)}</span><button class="btn sm" data-act="back" data-id="${p.id}">Back in</button></div>`).join('')}</div>`:''}
-  <button class="btn d" data-act="end">End game</button>`;
+  <div class="flex"><button class="btn" data-act="reset">Reset game…</button><button class="btn d" data-act="end">End game</button></div>`;
 }
 function vSheet(){
   const g=S.game,{type,id}=sheet;
   const close=`<button class="btn" data-act="close">Cancel</button>`;
   const wrap=b=>`<div class="sheet" data-act="closebg"><div>${b}</div></div>`;
+  if(type==='setline'){
+    const n=slots(g),idx=i=>S.roster.findIndex(p=>p.id===i);
+    const pl=pool(g).sort((a,b)=>(g.counts[a]||0)-(g.counts[b]||0)||idx(a)-idx(b));
+    return wrap(`<h2>Set who’s playing</h2><p class="mute" style="margin-top:0">Pick up to ${n} players (goalie is set separately). <b id="slct">${sheet.sel.length}</b> of ${n} selected. <span id="slmsg"></span></p>
+    ${pl.map(i=>{const p=P(i);return `<label class="row tap"><input type="checkbox" class="chk" data-sl="${i}" ${sheet.sel.includes(i)?'checked':''}><span class="num">${p.num?esc(p.num):'–'}</span><span class="n">${esc(p.name)}${sub(p)?`<small>${esc(sub(p))}</small>`:''}</span><span class="s">${g.counts[i]||0} shifts</span></label>`}).join('')}
+    <button class="btn p" data-act="applyline">Set lineup</button>${close}`);
+  }
+  if(type==='reset')return wrap(`<h2>Reset game</h2><p class="mute" style="margin-top:0">Choose how to start fresh. Next you’ll pick who’s playing. Your roster, goalie and who’s here stay the same. Undo can bring everything back once.</p>
+    <button class="btn" data-act="resetzero">Start over from zero<small>Clears all shift counts and history</small></button>
+    <button class="btn" data-act="resetkeep">Restart but keep shift counts<small>Shift number goes back to 1; each player’s total so far is kept</small></button>${close}`);
   if(type==='theme')return wrap(`<h2>Team colors</h2>${TEAMS.map((t,i)=>`<button class="btn" data-act="settheme" data-i="${i}"><span class="dot" style="background:${t[1]}"></span><span class="dot" style="background:${t[2]}"></span> ${esc(t[0])}${t[0]===(S.theme||'Colorado Avalanche')?' ✓':''}</button>`).join('')}${close}`);
   if(type==='edit'){const p=P(id);if(!p)return '';
     return wrap(`<h2>Edit player</h2><input id="en" value="${esc(p.name)}" placeholder="Name"><input id="enum" value="${esc(p.num||'')}" placeholder="Number (optional)" inputmode="numeric"><input id="es" list="dlS" value="${esc(p.sport||'')}" placeholder="Sport (optional)"><input id="et" list="dlT" value="${esc(p.team||'')}" placeholder="Team (optional)">${dl()}
+    <label class="row tap"><input type="checkbox" id="endbl" class="chk" ${p.noDbl?'checked':''}><span class="n">No double shifts<small>Stays in the rotation but sits after playing, when possible</small></span></label>
     <button class="btn p" data-act="saveedit" data-id="${id}">Save</button><button class="btn d" data-act="del" data-id="${id}">Remove from roster</button>${close}`)}
   if(type==='ice'){
     const bench=pool(g).filter(i=>!g.current.includes(i));
     return wrap(`<h2>Sub out ${nm(id)}</h2>${bench.map(b=>`<button class="btn" data-act="swap" data-out="${id}" data-in="${b}">${nm(b)} in <span class="mute">(${g.counts[b]||0} shifts)</span></button>`).join('')||'<p class="mute">Nobody on the bench.</p>'}
+    <button class="btn" data-act="togdbl" data-id="${id}">${P(id).noDbl?'Allow double shifts for':'No double shifts for'} ${nm(id)}</button>
     <button class="btn d" data-act="hurt" data-id="${id}">${nm(id)} is hurt (auto-replace)</button>${close}`);
   }
   if(type==='bench')return wrap(`<h2>${nm(id)}</h2>${g.current.length?`<p class="mute">Put in now in place of:</p>`+g.current.map(c=>`<button class="btn" data-act="swap" data-out="${c}" data-in="${id}">${nm(c)}</button>`).join(''):''}
+    <button class="btn" data-act="togdbl" data-id="${id}">${P(id).noDbl?'Allow double shifts for':'No double shifts for'} ${nm(id)}</button>
     <button class="btn d" data-act="hurt" data-id="${id}">${nm(id)} is hurt</button>${close}`);
   if(type==='goalie'){
     const c=S.roster.filter(p=>g.present[p.id]&&p.id!==g.goalie);
@@ -241,6 +265,11 @@ function vSheet(){
 document.addEventListener('change',e=>{
   const t=e.target;
   if(t.matches('[data-flt]')){const[k,f]=t.dataset.flt.split('.');S[k][f]=t.value;if(f==='sport')S[k].team='';render();return}
+  if(t.matches('[data-sl]')){
+    const n=slots(S.game);
+    if(t.checked){if(sheet.sel.length>=n){t.checked=false;$('slmsg').textContent='Only '+n+' can play at once. Uncheck someone first.';return}sheet.sel.push(t.dataset.sl)}
+    else sheet.sel=sheet.sel.filter(x=>x!==t.dataset.sl);
+    $('slct').textContent=sheet.sel.length;$('slmsg').textContent='';return}
   if(t.matches('[data-pres]')){S.setup.present[t.dataset.pres]=t.checked;updSetup();return}
   if(t.id==='goalie'){S.setup.goalie=t.value;updSetup()}
 });
@@ -253,10 +282,18 @@ document.addEventListener('click',e=>{
     const sp=canon('sport',$('asport').value),tm=canon('team',$('ateam').value);
     $('names').value.split(/\n+/).map(s=>s.trim()).filter(Boolean).forEach(s=>{const m=s.match(/^#?(\d{1,3})\s+(.+)$/);S.roster.push({id:uid(),name:m?m[2]:s,num:m?m[1]:'',sport:sp,team:tm})});
     render();return}
+  if(a==='setline'){sheet={type:'setline',sel:g.current.slice()};render();return}
+  if(a==='applyline'){
+    if(!sheet.sel.length){alert('Pick at least one player.');return}
+    snap(g);const add=sheet.sel.filter(i=>!g.current.includes(i));
+    g.current=pool(g).filter(i=>sheet.sel.includes(i));credit(g,add);sheet=null;render();return}
+  if(a==='reset'){sheet={type:'reset'};render();return}
+  if(a==='resetzero'||a==='resetkeep'){resetGame(a==='resetkeep');render();return}
+  if(a==='togdbl'){const p=P(d.id);p.noDbl=!p.noDbl;sheet=null;render();return}
   if(a==='theme'){sheet={type:'theme'};render();return}
   if(a==='settheme'){S.theme=TEAMS[+d.i][0];applyTheme();sheet=null;render();return}
   if(a==='edit'){sheet={type:'edit',id:d.id};render();return}
-  if(a==='saveedit'){const p=P(d.id);const n=$('en').value.trim();if(n)p.name=n;p.num=$('enum').value.trim();p.sport=canon('sport',$('es').value);p.team=canon('team',$('et').value);sheet=null;render();return}
+  if(a==='saveedit'){const p=P(d.id);const n=$('en').value.trim();if(n)p.name=n;p.num=$('enum').value.trim();p.sport=canon('sport',$('es').value);p.team=canon('team',$('et').value);p.noDbl=$('endbl').checked;sheet=null;render();return}
   if(a==='del'){if(confirm('Remove this player from the roster?')){S.roster=S.roster.filter(p=>p.id!==d.id);if(S.setup)delete S.setup.present[d.id];if(g){delete g.present[d.id];if(g.goalie===d.id||g.current.includes(d.id))S.game=null}sheet=null}render();return}
   if(a==='selall'||a==='clrall'){shown(S.sf).forEach(p=>{if(a==='selall')S.setup.present[p.id]=true;else delete S.setup.present[p.id]});render();return}
   if(a==='tot'){S.setup.total=Math.min(8,Math.max(2,S.setup.total+ +d.d));$('tot').textContent=S.setup.total;updSetup();return}
@@ -278,7 +315,7 @@ document.addEventListener('click',e=>{
   if(a==='hurtgoalie'){snap(g);g.out[g.goalie]=true;sheet={type:'goalie'};render();return}
   if(a==='bkmake'){const ta=$('bk');ta.value=JSON.stringify({app:'hockey-lines',roster:S.roster});ta.select();try{navigator.clipboard.writeText(ta.value)}catch(x){}return}
   if(a==='bkrestore'){
-    try{const o=JSON.parse($('bk').value);const r=(o.roster||o).filter(p=>p&&p.name).map(p=>({id:p.id||uid(),name:String(p.name),num:p.num||'',sport:p.sport||'',team:p.team||''}));
+    try{const o=JSON.parse($('bk').value);const r=(o.roster||o).filter(p=>p&&p.name).map(p=>({id:p.id||uid(),name:String(p.name),num:p.num||'',sport:p.sport||'',team:p.team||'',noDbl:!!p.noDbl}));
       if(!r.length)throw 0;if(confirm(`Replace the current roster with ${r.length} players from the backup?`)){S.roster=r;S.setup=null;S.game=null;render()}}
     catch(x){alert('That doesn’t look like a valid backup. Paste the full backup text and try again.')}return}
   if(a==='bkfile'){try{const b=new Blob([JSON.stringify({app:'hockey-lines',roster:S.roster})],{type:'application/json'});const u=URL.createObjectURL(b),l=document.createElement('a');l.href=u;l.download='roster-backup.json';l.click()}catch(x){alert('Download isn’t available here. Use Make backup and copy the text instead.')}return}
