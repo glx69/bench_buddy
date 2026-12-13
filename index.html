@@ -117,7 +117,8 @@ function pick(g,n,exclude=[]){
   return pool(g).filter(id=>!exclude.includes(id))
     .sort((a,b)=>(g.counts[a]||0)-(g.counts[b]||0)||(g.last[a]??-1e9)-(g.last[b]??-1e9)||idx(a)-idx(b)).slice(0,n);
 }
-function credit(g,ids){ids.forEach(id=>{g.counts[id]=(g.counts[id]||0)+1;g.last[id]=g.shift})}
+const cl=o=>JSON.parse(JSON.stringify(o));
+function credit(g,ids){ids.forEach((id,i)=>{g.counts[id]=(g.counts[id]||0)+1;g.last[id]=g.shift+i/100})}
 function nextLine(g){
   const n=slots(g),pl=pool(g);
   if(pl.length<=n)return pl;
@@ -130,17 +131,29 @@ function fixCurrent(g){
   const need=slots(g)-g.current.length;
   if(need>0){const add=pick(g,need,g.current);credit(g,add);g.current=g.current.concat(add)}
 }
-function snap(g){g.history.push(JSON.stringify({current:g.current,counts:g.counts,last:g.last,shift:g.shift,out:g.out,goalie:g.goalie}));if(g.history.length>40)g.history.shift()}
-function startGame(present,goalie,total){
-  const g={present,goalie,onIceTotal:total,current:[],counts:{},last:{},shift:1,out:{},history:[]};
-  g.current=pick(g,slots(g));credit(g,g.current);S.game=g;S.view='game';
+function snap(g){g.history.push(JSON.stringify({current:g.current,counts:g.counts,last:g.last,shift:g.shift,out:g.out,goalie:g.goalie,pre:g.pre}));if(g.history.length>40)g.history.shift()}
+function startGame(present,goalie,total,manual){
+  const g={present,goalie,onIceTotal:total,current:[],counts:{},last:{},shift:1,out:{},history:[],pre:{counts:{},last:{}}};
+  if(!manual){g.current=pick(g,slots(g));credit(g,g.current)}
+  S.game=g;S.view='game';
+  if(manual)sheet={type:'setline',sel:[]};
+}
+/* Put a hand-picked group on the ice. newShift=false replaces the current shift (credit for anyone removed is taken back);
+   newShift=true starts a fresh shift and leaves the previous group's credit alone. */
+function commitLine(g,ids,newShift){
+  const ok=pool(g);ids=ids.filter(i=>ok.includes(i));
+  if(newShift)g.shift++;
+  else if(g.pre){g.counts=cl(g.pre.counts);g.last=cl(g.pre.last)}
+  else g.current.filter(i=>!ids.includes(i)).forEach(i=>{if(Math.floor(g.last[i])===g.shift){g.counts[i]=Math.max(0,(g.counts[i]||0)-1);if(!g.counts[i]){delete g.counts[i];delete g.last[i]}}});
+  g.pre={counts:cl(g.counts),last:cl(g.last)};
+  g.current=ids;credit(g,ids);
 }
 function resetGame(keep){
   const g=S.game;g.history=[];snap(g);
   if(keep){const m=Math.max(0,...Object.values(g.last));Object.keys(g.last).forEach(k=>g.last[k]-=m+1)}else{g.counts={};g.last={}}
-  g.shift=1;g.current=[];sheet={type:'setline',sel:pick(g,slots(g))};
+  g.shift=1;g.current=[];g.pre={counts:cl(g.counts),last:cl(g.last)};sheet={type:'setline',sel:pick(g,slots(g))};
 }
-function advance(){const g=S.game;snap(g);g.shift++;g.current=nextLine(g);credit(g,g.current)}
+function advance(){const g=S.game;snap(g);g.shift++;g.pre={counts:cl(g.counts),last:cl(g.last)};g.current=nextLine(g);credit(g,g.current)}
 function undo(){const g=S.game;const h=g.history.pop();if(!h)return;Object.assign(g,JSON.parse(h))}
 
 /* ---------- setup state ---------- */
@@ -204,6 +217,7 @@ function vSetup(){
   <div class="card"><h2>Players playing at once (including goalie)</h2>
   <div class="flex"><button class="btn" data-act="tot" data-d="-1">−</button><b id="tot" style="font-size:24px;min-width:32px;text-align:center">${st.total}</b><button class="btn" data-act="tot" data-d="1">+</button></div>
   <p class="mute" id="sumry">${sumText()}</p></div>
+  <label class="row tap card" style="margin-bottom:12px"><input type="checkbox" class="chk" id="pickstart" ${st.pickStart?'checked':''}><span class="n">I’ll pick the starting lineup<small>Leave unchecked and the app picks it automatically</small></span></label>
   <button class="btn p" style="width:100%;font-size:18px;padding:14px" data-act="start">Start game</button>
   ${S.game?'<p class="mute">Starting a new game replaces the current one.</p>':''}`;
 }
@@ -232,9 +246,11 @@ function vSheet(){
   if(type==='setline'){
     const n=slots(g),idx=i=>S.roster.findIndex(p=>p.id===i);
     const pl=pool(g).sort((a,b)=>(g.counts[a]||0)-(g.counts[b]||0)||idx(a)-idx(b));
-    return wrap(`<h2>Set who’s playing</h2><p class="mute" style="margin-top:0">Pick up to ${n} players (goalie is set separately). <b id="slct">${sheet.sel.length}</b> of ${n} selected. <span id="slmsg"></span></p>
+    return wrap(`<h2>${g.current.length?'Set who’s playing':'Pick who’s starting'}</h2><p class="mute" style="margin-top:0">Pick up to ${n} players (goalie is set separately). <b id="slct">${sheet.sel.length}</b> of ${n} selected. <span id="slmsg"></span></p>
     ${pl.map(i=>{const p=P(i);return `<label class="row tap"><input type="checkbox" class="chk" data-sl="${i}" ${sheet.sel.includes(i)?'checked':''}><span class="num">${p.num?esc(p.num):'–'}</span><span class="n">${esc(p.name)}${sub(p)?`<small>${esc(sub(p))}</small>`:''}</span><span class="s">${g.counts[i]||0} shifts</span></label>`}).join('')}
-    <button class="btn p" data-act="applyline">Set lineup</button>${close}`);
+    ${g.current.length?`<label class="row tap"><input type="radio" name="slm" value="fix" class="chk" checked><span class="n">Fix this shift<small>Replaces who’s playing now. Anyone taken out loses the credit for this shift.</small></span></label>
+    <label class="row tap"><input type="radio" name="slm" value="new" class="chk"><span class="n">Start a new shift<small>Use after a break. The current group keeps their credit.</small></span></label>`:''}
+    <button class="btn p" data-act="applyline">${g.current.length?'Set lineup':'Start with this lineup'}</button>${close}`);
   }
   if(type==='reset')return wrap(`<h2>Reset game</h2><p class="mute" style="margin-top:0">Choose how to start fresh. Next you’ll pick who’s playing. Your roster, goalie and who’s here stay the same. Undo can bring everything back once.</p>
     <button class="btn" data-act="resetzero">Start over from zero<small>Clears all shift counts and history</small></button>
@@ -271,6 +287,7 @@ document.addEventListener('change',e=>{
     else sheet.sel=sheet.sel.filter(x=>x!==t.dataset.sl);
     $('slct').textContent=sheet.sel.length;$('slmsg').textContent='';return}
   if(t.matches('[data-pres]')){S.setup.present[t.dataset.pres]=t.checked;updSetup();return}
+  if(t.id==='pickstart'){S.setup.pickStart=t.checked;save();return}
   if(t.id==='goalie'){S.setup.goalie=t.value;updSetup()}
 });
 document.addEventListener('click',e=>{
@@ -285,8 +302,8 @@ document.addEventListener('click',e=>{
   if(a==='setline'){sheet={type:'setline',sel:g.current.slice()};render();return}
   if(a==='applyline'){
     if(!sheet.sel.length){alert('Pick at least one player.');return}
-    snap(g);const add=sheet.sel.filter(i=>!g.current.includes(i));
-    g.current=pool(g).filter(i=>sheet.sel.includes(i));credit(g,add);sheet=null;render();return}
+    const m=document.querySelector('input[name=slm]:checked');
+    snap(g);commitLine(g,sheet.sel.slice(),!!(m&&m.value==='new'&&g.current.length));sheet=null;render();return}
   if(a==='reset'){sheet={type:'reset'};render();return}
   if(a==='resetzero'||a==='resetkeep'){resetGame(a==='resetkeep');render();return}
   if(a==='togdbl'){const p=P(d.id);p.noDbl=!p.noDbl;sheet=null;render();return}
@@ -301,7 +318,7 @@ document.addEventListener('click',e=>{
     const sel=selected();
     if(!S.setup.goalie||!sel.includes(S.setup.goalie)){alert('Pick a goalie from the players you selected.');return}
     const present={};sel.forEach(i=>present[i]=true);
-    startGame(present,S.setup.goalie,S.setup.total);render();return}
+    startGame(present,S.setup.goalie,S.setup.total,!!S.setup.pickStart);render();return}
   if(a==='advance'){advance();render();return}
   if(a==='undo'){undo();render();return}
   if(a==='end'){if(confirm('End this game?')){S.game=null;S.view='setup'}render();return}
